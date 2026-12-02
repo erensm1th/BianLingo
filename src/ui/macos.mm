@@ -1523,9 +1523,10 @@ OSStatus keyEvent(EventHandlerCallRef, EventRef event, void *context) {
         outputStyle.action = @selector(selectOutputStyle:);
         [outbound.contentView addSubview:outputStyle];
         language = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(306, 72, 104, 28)];
-        for (const auto &[name, value] : output_languages) {
+        for (const auto &choice : output_languages) {
+            const auto name = ui_text(choice.label);
             [language addItemWithTitle:ns(name)];
-            if (value == config.value("target", "English"))
+            if (choice.key == config.value("target", "English"))
                 [language selectItemWithTitle:ns(name)];
         }
         [outbound.contentView addSubview:language];
@@ -1540,7 +1541,7 @@ OSStatus keyEvent(EventHandlerCallRef, EventRef event, void *context) {
     }
     if (!retryReply)
         for (size_t i = 0; i < output_languages.size(); ++i)
-            if (output_languages[i].second == config.value("target", "English"))
+            if (output_languages[i].key == config.value("target", "English"))
                 [language selectItemAtIndex:NSInteger(i)];
     outputHeading.stringValue = chosenReply ? ns("Reply " + chosenReply->label) : @"Send translation";
     outputStatus.stringValue = chosenReply ? ns(chosenReply->prefix + "Translation · Confirm language, press Enter to translate and copy")
@@ -1568,7 +1569,7 @@ OSStatus keyEvent(EventHandlerCallRef, EventRef event, void *context) {
     [self showOutput:nil];
     chosenReply = std::move(selected);
     for (size_t i = 0; i < output_languages.size(); ++i)
-        if (output_languages[i].second == suggested)
+        if (output_languages[i].key == suggested)
             [language selectItemAtIndex:NSInteger(i)];
     outputHeading.stringValue = ns("Reply " + chosenReply->label);
     outputStatus.stringValue = ns(chosenReply->prefix + "Translation · Confirm language, press Enter to translate and copy");
@@ -1755,7 +1756,7 @@ OSStatus keyEvent(EventHandlerCallRef, EventRef event, void *context) {
         if (trim(str(input.stringValue)).empty())
             return;
         auto target = std::string(
-            output_languages.at(size_t(std::max(NSInteger(0), language.indexOfSelectedItem))).second);
+            output_languages.at(size_t(std::max(NSInteger(0), language.indexOfSelectedItem))).key);
         if (!chosenReply && config.value("target", "English") != target) {
             auto next = config;
             next["target"] = target;

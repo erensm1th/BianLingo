@@ -35,7 +35,7 @@ LocalModelStore model_store() const {
 }
 std::string draft_pack() const {
     auto index = SendMessageW(chat_target, CB_GETCURSEL, 0, 0);
-    return local_pack_for_target(index >= 0 && size_t(index) < chat_targets.size() ? chat_targets[size_t(index)] :
+    return local_pack_for_target(index >= 0 && size_t(index) < chat_targets.size() ? chat_targets[size_t(index)].code :
         config.value("target_language", default_target_language()));
 }
 static std::string model_size(uint64_t bytes) { return std::to_string((bytes + 512 * 1024) / (1024 * 1024)) + " MiB"; }

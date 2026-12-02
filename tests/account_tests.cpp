@@ -57,7 +57,7 @@ int main() {
                                    {"completion_tokens", 345},
                                    {"cache_hit_tokens", 4000},
                                    {"requests", 20}}, "zh");
-        for (const auto language : {"ja", "ko", "pt-BR", "ru"}) {
+        for (const auto language : {"ja", "ko", "pt-BR", "ru", "sk", "pl", "uk", "zh-TW"}) {
             const auto localized = format_usage({{"total_tokens", 12345}, {"requests", 20},
                                                 {"prompt_tokens", 12000}, {"cache_hit_tokens", 4000},
                                                 {"completion_tokens", 345}}, language);

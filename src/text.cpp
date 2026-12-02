@@ -131,7 +131,7 @@ bool nickname_uses_target_script(const Message &message, std::string_view langua
     if (base == "el") return greek;
     if (base == "ar") return arabic;
     static const std::set<std::string> latin_languages{
-        "en", "fr", "de", "es", "pt", "it", "pl", "nl", "sv", "da", "nb", "fi", "cs", "tr", "hu", "ro"};
+        "en", "fr", "de", "es", "pt", "it", "pl", "nl", "sv", "da", "nb", "fi", "cs", "sk", "tr", "hu", "ro"};
     return latin_languages.contains(base) && latin && !chinese && !kana && !korean && !cyrillic && !greek && !arabic;
 }
 bool skip_nickname_translation(const Json &settings, const Message &message) {
@@ -165,6 +165,13 @@ static std::vector<std::pair<size_t, size_t>> words(std::string_view s) {
     }
     return out;
 }
+bool has_traditional_markers(std::u32string_view text) {
+    static const auto traditional = [] {
+        const auto characters = utf32(embedded::traditional);
+        return std::set<char32_t>(characters.begin(), characters.end());
+    }();
+    return std::any_of(text.begin(), text.end(), [](auto c) { return traditional.contains(c); });
+}
 bool should_translate(std::string_view raw) {
     auto s = prose_text(raw);
     if (s.empty())
@@ -181,11 +188,7 @@ bool should_translate(std::string_view raw) {
         else if (platform::is_letter(c))
             other++;
     }
-    static const std::set<char32_t> traditional = [] {
-        auto u = utf32(embedded::traditional);
-        return std::set<char32_t>(u.begin(), u.end());
-    }();
-    if (h && std::any_of(unicode.begin(), unicode.end(), [](auto c) { return traditional.contains(c); }))
+    if (h && has_traditional_markers(unicode))
         return false;
     if (h) {
         static const std::set<std::string> terms = {

@@ -1,6 +1,7 @@
 #include "bianlingo/prompts.hpp"
 #include "bianlingo/bundle.hpp"
 #include "bianlingo/localization.hpp"
+#include "bianlingo/quick_reply.hpp"
 #include "resources.hpp"
 #include <algorithm>
 #include <set>
@@ -114,8 +115,9 @@ std::optional<std::string> local_incoming_translation(const Json &settings, std:
 std::string translation_prompt(const Json &settings, bool incoming, std::string_view style,
                                std::string_view target, const ProtectedLinks &links,
                                const std::vector<Term> &matches, const Json &outbound_terms) {
+    const auto *output = incoming ? nullptr : find_output_language(target);
     const auto language = incoming ? target_language_name(settings.at("target_language").get<std::string>())
-                                   : std::string(target);
+                                   : std::string(output ? output->label : target);
     auto system = incoming ? expand_language(settings.at("incoming_prompt").get<std::string>(), language)
                            : outbound_prompt(settings, style, language);
     if (settings.value("terms_enabled", true)) {

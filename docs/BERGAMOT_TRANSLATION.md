@@ -16,7 +16,11 @@ A background job captures its queue without committing API drafts or changing th
 
 Stable models mostly connect a language with English. For a known source and target without a direct model, the planner can use `source → English → target`; both legs must be ready. This supports known directions such as Chinese-to-Japanese or French-to-Chinese. Two inference steps can cost more time and compound errors.
 
-**Automatic incoming chat still assumes English input, or uses Han-script detection for Chinese input when the target is English. It does not identify arbitrary source languages.** There are 26 incoming target choices and ten outgoing choices. Other catalogued pairs can be downloaded for preparation; availability does not add universal source identification. Manual output can use a known source/target pivot. CTranslate2 has its own catalog and preparation flow; Ollama uses multilingual models rather than per-language packs.
+The desktop app provides 27 incoming targets and 15 reply targets. For Czech, Slovak, Polish, Ukrainian and Traditional Chinese chat, the offline engine can route distinctly identifiable scripts through English. Unidentified Latin-script chat is treated as English. Replies use the configured incoming language as a source hint, and recognizable scripts take precedence. A Latin-script draft with the same source hint and destination uses English as its source. Arbitrary short messages are difficult to identify reliably.
+
+For English chat or replies into Czech, Slovak, Polish, Ukrainian or Traditional Chinese, prepare the corresponding English-to-target pack under **Manage language packs**. Replies written in Simplified Chinese can use the bundled Chinese-to-English pack followed by that download. Traditional Chinese input can use the separate Traditional-Chinese-to-English pack. Other sources may require their own first leg. CTranslate2 has a separate catalog and currently lacks English-to-Slovak, English-to-Polish, English-to-Ukrainian and English-to-Traditional-Chinese models. API and Ollama support depends on the selected provider and model.
+
+For the desktop app to receive Chinese chat as a source, run /bl cn off in-game. The addon skips Chinese chat by default.
 
 ## Catalog and worker
 
@@ -26,4 +30,4 @@ The project builds its worker from pinned [Bergamot source](https://github.com/b
 
 ## Validation limits
 
-Real-model checks cover Japanese, Traditional Chinese and Chinese → English → Japanese, as well as English ↔ Simplified Chinese, French, German and Spanish. Other catalogued directions have not each been tested, and catalog inclusion is not a guarantee of game terminology or language quality. Abbreviations, fragments and protected links need real-chat evaluation. Bergamot does not interpret LLM prompts. The worker runs at low priority and exits after ten idle minutes; there is no controlled same-scene gameplay frame-rate comparison.
+Real-model checks cover incoming English, replies from Simplified Chinese and replies back to English for Slovak, Polish, Ukrainian and Traditional Chinese. Other tested routes include Japanese, Czech, English ↔ Simplified Chinese, French, German and Spanish. Other catalogued directions have not each been tested, and catalog inclusion is not a guarantee of game terminology or language quality. Abbreviations, fragments and protected links need real-chat evaluation. Bergamot does not interpret LLM prompts. The worker runs at low priority and exits after ten idle minutes; there is no controlled same-scene gameplay frame-rate comparison.

@@ -19,7 +19,7 @@ void reply_to_message(const Message &m, bool whisper) {
     auto suggested = reply_language(m.text);
     retry_reply = false; open_output(); chosen_reply = std::move(destination);
     for (size_t i = 0; !suggested.empty() && i < output_languages.size(); ++i)
-        if (output_languages[i].second == suggested) SendMessageW(target, CB_SETCURSEL, i, 0);
+        if (output_languages[i].key == suggested) SendMessageW(target, CB_SETCURSEL, i, 0);
     set(output_heading, ui_text("Reply") + " " + localized_reply_label(chosen_reply->label));
     set(output_status, chosen_reply->prefix + ui_text("Translation · Confirm language, press Enter to translate and copy"));
     SetFocus(input);

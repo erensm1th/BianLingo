@@ -5,7 +5,7 @@ void verify_models_ui() {
     auto manifest = read_json(TEST_MODEL_MANIFEST); write_json(model_fixture_root / "models.json", manifest);
     auto saved = engine->settings(), connections = engine->connections(), usage = engine->usage();
     auto original = SendMessageW(chat_target, CB_GETCURSEL, 0, 0);
-    auto french = std::find(chat_targets.begin(), chat_targets.end(), "fr") - chat_targets.begin();
+    auto french = std::ranges::find(chat_targets, "fr", &ChatTarget::code) - chat_targets.begin();
     SendMessageW(chat_target, CB_SETCURSEL, french, 0); open_model_window();
     require(model_inventory.size() > 8 && model_queue == std::vector<std::string>{"en-fr", "fr-en"}, "Current target did not plan its directions from the catalogue");
     set(model_search, "en-ja");

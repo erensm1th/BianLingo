@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(BianLingo VERSION 0.2.12 LANGUAGES CXX)
+project(BianLingo VERSION 0.2.13 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -156,7 +156,7 @@ if(WIN32)
   set_tests_properties(windows_chat_ui PROPERTIES TIMEOUT 60)
   # Keep locale expansion in the normal regression gate, not a manual checklist.
   set_tests_properties(windows_chat_ui PROPERTIES ENVIRONMENT "BIANLINGO_UI_LANGUAGE=zh" RESOURCE_LOCK desktop_ui)
-  foreach(locale en fr de es ja ko pt-BR ru)
+  foreach(locale en fr de es ja ko pt-BR ru sk zh-Hant pl uk)
     add_test(NAME windows_chat_ui_${locale} COMMAND bianlingo_ui_tests --smoke-test)
     set_tests_properties(windows_chat_ui_${locale} PROPERTIES TIMEOUT 60
       ENVIRONMENT "BIANLINGO_UI_LANGUAGE=${locale}" RESOURCE_LOCK desktop_ui)

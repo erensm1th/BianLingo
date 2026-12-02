@@ -100,7 +100,8 @@ BalanceView format_balance(const Json &data, int64_t queried_at) {
 }
 UsageView format_usage(const Json &usage, std::string_view language) {
     static const Json formats = bundled_json("usage-formats.json");
-    const auto &selected = formats.at(normalized_ui_language(language));
+    const auto localized = formats.find(normalized_ui_language(language));
+    const auto &selected = localized == formats.end() ? formats.at("en") : *localized;
     const std::pair<std::string_view, std::string> values[] = {
         {"{total}", grouped(count(usage, "total_tokens"))},
         {"{requests}", grouped(count(usage, "requests"))},

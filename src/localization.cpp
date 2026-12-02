@@ -1,6 +1,7 @@
 #include "bianlingo/localization.hpp"
 #include "bianlingo/core.hpp"
 #include "bianlingo/bundle.hpp"
+#include "bianlingo/quick_reply.hpp"
 #include <stdexcept>
 #include <array>
 #include <atomic>
@@ -14,14 +15,19 @@ const Json &ui_dictionary() {
     static const Json value = bundled_json("ui-locales.json");
     return value;
 }
+bool traditional_locale(std::string_view tag) {
+    return tag == "zh-tw" || tag == "zh-hk" || tag == "zh-mo" || tag == "zh-hant" ||
+           tag.starts_with("zh-hant-");
+}
 }
 std::string normalized_ui_language(std::string_view tag) {
     auto value = lower_ascii(std::string(tag));
-    if (value.starts_with("zh")) return "zh";
-    if (value == "pt" || value.starts_with("pt-") || value.starts_with("pt_")) return "pt-BR";
-    for (auto code : {"en", "fr", "de", "es", "ja", "ko", "ru"})
-        if (value == code || value.starts_with(std::string(code) + "-") ||
-            value.starts_with(std::string(code) + "_")) return code;
+    std::replace(value.begin(), value.end(), '_', '-');
+    if (traditional_locale(value)) return "zh-Hant";
+    const auto base = value.substr(0, value.find('-'));
+    if (base == "pt") return "pt-BR";
+    for (const auto &language : ui_languages)
+        if (base == language.code) return base;
     return "en";
 }
 bool supported_ui_language(std::string_view choice) {
@@ -89,22 +95,29 @@ struct NotificationPattern {
         return result;
     }
 };
-struct NotificationEntry { std::string english, chinese; };
+using NotificationEntry = std::array<std::string, 3>;
+size_t notification_locale(std::string_view language) {
+    if (language == "zh") return 1;
+    if (language == "zh-Hant") return 2;
+    return 0;
+}
 struct NotificationIndex {
     std::unordered_map<std::string, NotificationEntry> exact;
     std::array<std::vector<std::pair<std::string, NotificationEntry>>, 256> prefixes;
-    std::vector<std::pair<NotificationPattern, NotificationPattern>> formats;
+    std::vector<std::array<NotificationPattern, 3>> formats;
     NotificationIndex() {
         const auto catalog = bundled_json("message-locales.json");
         for (auto entry = catalog.begin(); entry != catalog.end(); ++entry) {
-            NotificationEntry value{entry.key(), entry.value().at("zh")};
-            if (entry.value().value("format", false)) formats.emplace_back(NotificationPattern(value.english), NotificationPattern(value.chinese));
+            const NotificationEntry value{entry.key(), entry.value().at("zh"), entry.value().at("zh-Hant")};
+            if (entry.value().value("format", false))
+                formats.push_back({NotificationPattern(value[0]), NotificationPattern(value[1]),
+                                   NotificationPattern(value[2])});
             auto add = [&](const std::string &key) {
                 exact.emplace(key, value);
                 if (key.size() >= 8 && (key.ends_with(" ") || key.ends_with(":") || key.ends_with("：") || key.ends_with("=")))
                     prefixes[static_cast<unsigned char>(key.front())].emplace_back(key, value);
             };
-            add(entry.key()); add(value.chinese);
+            for (const auto &localized : value) add(localized);
             for (const auto &alias : entry.value().value("aliases", Json::array())) add(alias.get<std::string>());
         }
         for (auto &bucket : prefixes)
@@ -114,19 +127,19 @@ struct NotificationIndex {
 const NotificationIndex &notification_index() { static const NotificationIndex value; return value; }
 std::optional<std::string> translated_notification(std::string_view source, std::string_view language) {
     const auto &index = notification_index();
-    const bool chinese = normalized_ui_language(language) == "zh";
+    const auto locale = notification_locale(language);
     if (auto found = index.exact.find(std::string(source)); found != index.exact.end())
-        return chinese ? found->second.chinese : found->second.english;
+        return found->second[locale];
     if (source.size() <= 4096)
-        for (const auto &[english, localized] : index.formats) {
+        for (const auto &formats : index.formats) {
             std::array<std::string_view, 10> arguments{};
-            if (english.match(source, arguments) || localized.match(source, arguments))
-                return (chinese ? localized : english).render(arguments);
+            for (const auto &format : formats)
+                if (format.match(source, arguments)) return formats[locale].render(arguments);
         }
     if (!source.empty())
         for (const auto &[prefix, value] : index.prefixes[static_cast<unsigned char>(source.front())])
             if (source.starts_with(prefix))
-                return (chinese ? value.chinese : value.english) + std::string(source.substr(prefix.size()));
+                return value[locale] + std::string(source.substr(prefix.size()));
     return std::nullopt;
 }
 }
@@ -134,17 +147,19 @@ bool has_ui_translation(std::string_view source) {
     return ui_dictionary().contains(source_key(source)) || notification_index().exact.contains(std::string(source));
 }
 std::string notification_text_for_language(std::string_view source, std::string_view language) {
+    const auto locale = normalized_ui_language(language);
+    const auto catalog_locale = notification_locale(locale) == 0 ? "en" : locale;
     std::string result;
     size_t offset = 0;
     do {
         const auto end = source.find('\n', offset);
         const auto line = source.substr(offset, end == source.npos ? source.size() - offset : end - offset);
-        if (auto translated = translated_notification(line, language)) result += *translated;
+        if (auto translated = translated_notification(line, locale)) result += *translated;
         else {
             const auto key = source_key(line);
             const auto entry = ui_dictionary().find(key);
             if (entry == ui_dictionary().end()) result += line;
-            else result += entry->value(normalized_ui_language(language) == "zh" ? "zh" : "en", key);
+            else result += entry->value(catalog_locale, key);
         }
         if (end == source.npos) break;
         result += '\n'; offset = end + 1;
@@ -153,16 +168,17 @@ std::string notification_text_for_language(std::string_view source, std::string_
 }
 std::string notification_text(std::string_view source) { return notification_text_for_language(source, ui_language()); }
 std::string ui_text_for_language(std::string_view source, std::string_view language) {
+    const auto locale = normalized_ui_language(language);
     if (auto found = notification_index().exact.find(std::string(source)); found != notification_index().exact.end())
-        return normalized_ui_language(language) == "zh" ? found->second.chinese : found->second.english;
+        return found->second[notification_locale(locale)];
     const auto key = source_key(source);
     const auto &dictionary = ui_dictionary();
     auto entry = dictionary.find(key);
     if (entry == dictionary.end() || !entry->is_object()) {
-        if (auto message = translated_notification(source, language)) return *message;
+        if (auto message = translated_notification(source, locale)) return *message;
         return key;
     }
-    auto translated = entry->find(language);
+    auto translated = entry->find(locale);
     if (translated != entry->end() && translated->is_string() && !translated->get_ref<const std::string &>().empty())
         return translated->get<std::string>();
     auto english = entry->find("en");
@@ -179,29 +195,40 @@ bool should_translate_for_ui(std::string_view text) {
     return should_translate(text);
 }
 namespace {
-constexpr std::array<std::pair<std::string_view, std::string_view>, 26> targets{{
-    {"en-US", "English (US)"}, {"en-GB", "English (UK)"},
-    {"es", "Spanish"}, {"pt-BR", "Portuguese (Brazil)"}, {"pt-PT", "Portuguese (Portugal)"},
-    {"fr", "French"}, {"de", "German"}, {"it", "Italian"}, {"ru", "Russian"},
-    {"uk", "Ukrainian"}, {"pl", "Polish"}, {"nl", "Dutch"}, {"sv", "Swedish"},
-    {"da", "Danish"}, {"nb", "Norwegian"}, {"fi", "Finnish"}, {"cs", "Czech"},
-    {"tr", "Turkish"}, {"el", "Greek"}, {"hu", "Hungarian"}, {"ro", "Romanian"},
-    {"zh-Hans", "Chinese (Simplified)"}, {"zh-Hant", "Chinese (Traditional)"},
-    {"ja", "Japanese"}, {"ko", "Korean"}, {"ar", "Arabic"}}};
+bool expanded_model_target(std::string_view code) {
+    return code == "cs" || code == "sk" || code == "pl" || code == "uk" || code == "zh-Hant";
+}
+std::string model_source(std::string_view text, std::string_view hint) {
+    if (const auto script = script_language(text); script == "Japanese") return "ja";
+    else if (script == "Korean") return "ko";
+    else if (script == "Cyrillic") {
+        const auto characters = utf32(prose_text(text));
+        constexpr std::u32string_view ukrainian = U"ІіЇїЄєҐґ";
+        constexpr std::u32string_view russian = U"ЫыЭэЪъЁё";
+        if (characters.find_first_of(ukrainian) != characters.npos) return "uk";
+        if (characters.find_first_of(russian) != characters.npos) return "ru";
+        return hint == "uk" ? "uk" : "ru";
+    }
+    if (contains_han(text)) {
+        if (hint == "ja") return "ja";
+        return hint == "zh-Hant" || has_traditional_markers(utf32(prose_text(text))) ? "zh-Hant" : "zh-Hans";
+    }
+    if (hint == "zh-Hans" || hint == "zh-Hant" || hint == "uk") return "en";
+    return std::string(hint);
+}
 }
 bool supported_target_language(std::string_view code) {
-    for (auto [key, name] : targets) if (key == code) return true;
-    return false;
+    return std::ranges::any_of(chat_targets, [code](const ChatTarget &target) { return target.code == code; });
 }
 std::string target_language_name(std::string_view code) {
-    for (auto [key, name] : targets) if (key == code) return std::string(name);
+    for (const auto &target : chat_targets)
+        if (target.code == code) return std::string(target.label);
     throw std::runtime_error("Unsupported chat translation target language");
 }
 std::string default_target_language() {
     auto locale = lower_ascii(platform::user_locale());
-    if (locale.starts_with("zh")) return locale.find("tw") != std::string::npos ||
-        locale.find("hk") != std::string::npos || locale.find("mo") != std::string::npos
-            ? "zh-Hant" : "zh-Hans";
+    std::replace(locale.begin(), locale.end(), '_', '-');
+    if (locale.starts_with("zh")) return traditional_locale(locale) ? "zh-Hant" : "zh-Hans";
     if (locale.starts_with("pt")) return locale.starts_with("pt-pt") ? "pt-PT" : "pt-BR";
     if (locale.starts_with("en")) return locale.starts_with("en-gb") ? "en-GB" : "en-US";
     auto base = locale.substr(0, locale.find_first_of("-_"));
@@ -210,6 +237,7 @@ std::string default_target_language() {
 }
 bool should_translate_for_target(std::string_view text, std::string_view code, bool accept_unknown_latin) {
     if (code == "zh-Hans" || code == "zh-Hant") return should_translate(text);
+    if (code == "uk" && !accept_unknown_latin && model_source(text, "en") == "uk") return false;
     size_t ascii_letters = 0, other_letters = 0;
     for (auto c : utf32(prose_text(text))) {
         if (!platform::is_letter(c)) continue;
@@ -226,26 +254,27 @@ std::string local_translation_pair_for_language(std::string_view language, bool 
             if (contains_han(text)) return "zh-Hans-en";
             throw std::runtime_error("No local model for this source language into English");
         }
+        if (expanded_model_target(language)) {
+            const auto source = model_source(text, "en");
+            if (source == language) throw std::runtime_error("Source and target languages are the same");
+            return source + "-" + std::string(language);
+        }
         return "en-" + (language == "zh" ? std::string("zh-Hans") : std::string(language));
     }
-    std::string destination;
-    if (target == "English") destination = "en";
-    else if (target == "Chinese") destination = "zh-Hans";
-    else if (target == "French") destination = "fr";
-    else if (target == "German") destination = "de";
-    else if (target == "Spanish") destination = "es";
-    else if (target == "Japanese") destination = "ja";
-    else if (target == "Korean") destination = "ko";
-    else if (target == "Russian") destination = "ru";
-    else if (target == "Brazilian Portuguese") destination = "pt";
-    else if (target == "Italian") destination = "it";
-    if (destination.empty()) throw std::runtime_error("No local model for the selected output language");
-    const auto source = language == "zh" ? std::string("zh-Hans") :
-                        language == "zh-Hans" || language == "zh-Hant" ? std::string(language) :
-                        language == "en-US" || language == "en-GB" ? std::string("en") :
-                        std::string(language.substr(0, language.find('-')));
+    const auto *choice = find_output_language(target);
+    if (!choice) throw std::runtime_error("No local model for the selected output language");
+    const auto destination = choice->model;
+    auto source = language == "zh" ? std::string("zh-Hans") :
+                  language == "zh-Hans" || language == "zh-Hant" ? std::string(language) :
+                  std::string(language.substr(0, language.find('-')));
+    if (expanded_model_target(destination) || expanded_model_target(source)) {
+        // The reading target is only a hint. Distinct scripts take precedence.
+        const auto script = script_language(text);
+        const auto hint = source == destination && script.empty() ? "en" : source;
+        source = model_source(text, hint);
+    }
     if (source == destination) throw std::runtime_error("Source and target languages are the same");
-    return source + "-" + destination;
+    return source + "-" + std::string(destination);
 }
 std::string local_translation_pair(bool incoming, std::string_view text, std::string_view target,
                                    std::string_view chat_language) {

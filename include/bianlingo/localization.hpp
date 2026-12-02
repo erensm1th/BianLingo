@@ -5,10 +5,21 @@
 
 namespace bl {
 struct UiLanguage { std::string_view code, native_name; };
-inline constexpr std::array<UiLanguage, 9> ui_languages{{
+inline constexpr std::array<UiLanguage, 13> ui_languages{{
     {"en", "English"}, {"zh", "简体中文"}, {"ja", "日本語"}, {"ko", "한국어"},
     {"fr", "Français"}, {"de", "Deutsch"}, {"es", "Español"},
-    {"pt-BR", "Português (Brasil)"}, {"ru", "Русский"}}};
+    {"pt-BR", "Português (Brasil)"}, {"ru", "Русский"},
+    {"sk", "Slovenčina"}, {"zh-Hant", "繁體中文"}, {"pl", "Polski"}, {"uk", "Українська"}}};
+struct ChatTarget { std::string_view code, label; };
+inline constexpr std::array<ChatTarget, 27> chat_targets{{
+    {"en-US", "English (US)"}, {"en-GB", "English (UK)"},
+    {"es", "Spanish"}, {"pt-BR", "Portuguese (Brazil)"}, {"pt-PT", "Portuguese (Portugal)"},
+    {"fr", "French"}, {"de", "German"}, {"it", "Italian"}, {"ru", "Russian"},
+    {"uk", "Ukrainian"}, {"pl", "Polish"}, {"nl", "Dutch"}, {"sv", "Swedish"},
+    {"da", "Danish"}, {"nb", "Norwegian"}, {"fi", "Finnish"}, {"cs", "Czech"},
+    {"tr", "Turkish"}, {"el", "Greek"}, {"hu", "Hungarian"}, {"ro", "Romanian"},
+    {"zh-Hans", "Chinese (Simplified)"}, {"zh-Hant", "Chinese (Traditional)"},
+    {"ja", "Japanese"}, {"ko", "Korean"}, {"ar", "Arabic"}, {"sk", "Slovak"}}};
 // UI locales are independent of translation model availability.
 std::string normalized_ui_language(std::string_view tag);
 bool supported_ui_language(std::string_view choice);

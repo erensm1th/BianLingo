@@ -103,9 +103,6 @@ constexpr int id_gear = 10, id_save = 11, id_exit = 12, id_balance = 15, id_tran
               id_models_folder = 126, id_models_search = 128, id_models_pair = 129,
               id_models_add = 130, id_models_remove = 131, id_logs_clear = 132, id_privacy = 133,
               id_compatibility_copy = 134;
-constexpr std::array<std::string_view, 26> chat_targets{
-    "en-US", "en-GB", "es", "pt-BR", "pt-PT", "fr", "de", "it", "ru", "uk", "pl", "nl",
-    "sv", "da", "nb", "fi", "cs", "tr", "el", "hu", "ro", "zh-Hans", "zh-Hant", "ja", "ko", "ar"};
 std::wstring wide(std::string_view s) {
     int n = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, s.data(), int(s.size()), nullptr, 0);
     if (!n && !s.empty())
@@ -649,12 +646,15 @@ class App {
         const bool mono = active_theme.fonts.monospace && !chinese;
         const bool serif = active_theme.fonts.serif;
         const int script = !chinese && (serif || mono) ? 0 :
-                           language == "ja" ? 1 : language == "ko" ? 2 : language == "zh" || chinese ? 3 : 0;
+                           language == "ja" ? 1 : language == "ko" ? 2 : language == "zh-Hant" ? 4 :
+                           language == "zh" || chinese ? 3 : 0;
         auto &f = ui_fonts[{dpi, size * 128 + script * 16 + int(serif) * 4 + int(semibold) * 2 + int(mono)}];
         if (!f) {
             const wchar_t *face = mono ? L"Consolas" : serif ?
-                (script == 1 ? L"Yu Mincho" : script == 2 ? L"Batang" : script == 3 ? L"SimSun" : L"Georgia") :
-                (script == 1 ? L"Yu Gothic UI" : script == 2 ? L"Malgun Gothic" : script == 3 ? L"Microsoft YaHei UI" : L"Segoe UI");
+                (script == 1 ? L"Yu Mincho" : script == 2 ? L"Batang" : script == 3 ? L"SimSun" :
+                 script == 4 ? L"PMingLiU" : L"Georgia") :
+                (script == 1 ? L"Yu Gothic UI" : script == 2 ? L"Malgun Gothic" : script == 3 ? L"Microsoft YaHei UI" :
+                 script == 4 ? L"Microsoft JhengHei UI" : L"Segoe UI");
             f = CreateFontW(-MulDiv(size, int(dpi), 96), 0, 0, 0, semibold ? FW_SEMIBOLD : FW_NORMAL, FALSE,
                             FALSE, FALSE, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, face);
         }
@@ -1023,12 +1023,16 @@ class App {
             // User-chosen connection and tab names must remain verbatim.
             if (combo == interface_language || combo == provider_select || combo == tab_editor) continue;
             const auto selected = SendMessageW(combo, CB_GETCURSEL, 0, 0);
-            if (combo == chat_target) {
+            if (combo == chat_target || combo == target) {
                 SendMessageW(combo, CB_RESETCONTENT, 0, 0);
-                for (auto code : chat_targets) {
-                    const auto caption = wide(ui_text(target_language_name(code)));
+                auto add_language = [&](std::string_view label) {
+                    const auto caption = wide(ui_text(label));
                     SendMessageW(combo, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(caption.c_str()));
-                }
+                };
+                if (combo == chat_target)
+                    for (const auto &choice : chat_targets) add_language(choice.label);
+                else
+                    for (const auto &choice : output_languages) add_language(choice.label);
                 SendMessageW(combo, CB_SETCURSEL, selected, 0);
                 continue;
             }
@@ -1051,7 +1055,7 @@ class App {
 #ifdef BL_UI_TESTS
         if (chat_target)
             for (size_t i = 0; i < chat_targets.size(); ++i)
-                if (narrow(picker_text(chat_target, int(i))) != ui_text(target_language_name(chat_targets[i])))
+                if (narrow(picker_text(chat_target, int(i))) != ui_text(chat_targets[i].label))
                     throw std::runtime_error("Target-language captions did not refresh with the UI language");
 #endif
         fill_interface_languages();
@@ -3571,7 +3575,7 @@ class App {
         const auto original_outgoing = config.at("target");
         const auto original_connections = engine->connections();
         auto incoming_edit = provider_edit("incoming_prompt");
-        require(incoming_edit && SendMessageW(interface_language, CB_GETCOUNT, 0, 0) == 10,
+        require(incoming_edit && SendMessageW(interface_language, CB_GETCOUNT, 0, 0) == LRESULT(ui_languages.size() + 1),
                 "UI language selector or prompt editor missing");
         const auto alternate_choice = original_language == "ja" ? 4 : 3; // Korean / Japanese
         set(incoming_edit, "custom {language} instructions retained during UI changes");
@@ -3852,7 +3856,7 @@ class App {
                              }),
                 "Removed metadata display controls still present");
         for (size_t i = 0; i < chat_targets.size(); ++i)
-            require(narrow(picker_text(chat_target, int(i))) == ui_text(target_language_name(chat_targets[i])),
+            require(narrow(picker_text(chat_target, int(i))) == ui_text(chat_targets[i].label),
                     "Target-language caption does not follow the application UI language");
         require(chat_target && SendMessageW(chat_target, CB_GETCOUNT, 0, 0) == int(chat_targets.size()) &&
                     SendMessageW(chat_target, CB_GETCURSEL, 0, 0) >= 0,
@@ -4009,6 +4013,9 @@ class App {
         pick_reply(party->start, true);
         require(chosen_reply && chosen_reply->prefix == "/w NewPlayer-Realm ",
                 "Explicit whisper action did not select the player");
+        for (size_t i = 0; i < output_languages.size(); ++i)
+            require(picker_text(target, int(i)) == wide(ui_text(output_languages[i].label)),
+                    "A localized language is missing from the reply composer");
         SendMessageW(chat, WM_VSCROLL, SB_BOTTOM, 0);
         auto last = chat_rows.back();
         POINT at{};
@@ -5370,9 +5377,9 @@ class App {
                                    CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, id_chat_target);
         auto selected_chat_target = config.value("target_language", default_target_language());
         for (size_t i = 0; i < chat_targets.size(); ++i) {
-            const auto caption = wide(ui_text(target_language_name(chat_targets[i])));
+            const auto caption = wide(ui_text(chat_targets[i].label));
             SendMessageW(chat_target, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(caption.c_str()));
-            if (chat_targets[i] == selected_chat_target)
+            if (chat_targets[i].code == selected_chat_target)
                 SendMessageW(chat_target, CB_SETCURSEL, i, 0);
         }
         label(2, "Language support depends on the engine and prepared models. Prepare packs for your target language.", 20, 464, 590);
@@ -5539,7 +5546,8 @@ class App {
         }
         RECT r{};
         GetClientRect(notices, &r);
-        set(notices_text, bundled_json("usage-notice.json").at(ui_language() == "zh" ? "zh" : "en").get<std::string>());
+        const auto copy = bundled_json("usage-notice.json");
+        set(notices_text, copy.value(ui_language(), copy.at("en").get<std::string>()));
         style_notices();
         MoveWindow(notices_text, scale(8, notices), scale(8, notices), r.right - scale(16, notices),
                    r.bottom - scale(16, notices), TRUE);
@@ -5576,7 +5584,7 @@ class App {
             const int selected_target = int(SendMessageW(chat_target, CB_GETCURSEL, 0, 0));
             if (selected_target < 0 || selected_target >= int(chat_targets.size()))
                 throw std::runtime_error("Select a chat translation target language");
-            s["target_language"] = std::string(chat_targets[selected_target]);
+            s["target_language"] = std::string(chat_targets[selected_target].code);
             for (auto &e : edits) {
                 auto value = text(e.h);
                 auto bubble_number = std::find_if(bubble_rows.begin(), bubble_rows.end(),
@@ -5703,19 +5711,19 @@ class App {
                 WS_EX_TOPMOST | WS_EX_TOOLWINDOW, L"BianLingo.Window", wide(ui_text("BianLingo · Output translation")).c_str(),
                 WS_POPUP | WS_BORDER, bubble_area.left + (bubble_area.right - bubble_area.left - width) / 2,
                 bubble_area.bottom - height - scale(90), width, height, nullptr, nullptr, instance, nullptr);
-            output_heading = control(output, L"STATIC", "Send translation", 38, 9, 162, 22, SS_LEFT | SS_ENDELLIPSIS);
-            output_style = control(output, WC_COMBOBOXW, "", 202, 5, 94, 200, CBS_DROPDOWNLIST | WS_VSCROLL,
+            output_heading = control(output, L"STATIC", "Send translation", 38, 9, 109, 22, SS_LEFT | SS_ENDELLIPSIS);
+            output_style = control(output, WC_COMBOBOXW, "", 151, 5, 89, 200, CBS_DROPDOWNLIST | WS_VSCROLL,
                                    id_output_style);
             SendMessageW(output_style, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(wide(ui_text("Short")).c_str()));
             SendMessageW(output_style, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(wide(ui_text("Default")).c_str()));
             SendMessageW(output_style, CB_SETCURSEL,
                          config.value("outbound_style", "short") == "default" ? 1 : 0, 0);
-            target = control(output, WC_COMBOBOXW, "", 306, 5, 104, 250, CBS_DROPDOWNLIST | WS_VSCROLL);
+            target = control(output, WC_COMBOBOXW, "", 247, 5, 163, 250, CBS_DROPDOWNLIST | WS_VSCROLL);
             int selected = 0;
             for (size_t i = 0; i < output_languages.size(); ++i) {
-                auto w = wide(ui_text(output_languages[i].first));
+                auto w = wide(ui_text(output_languages[i].label));
                 SendMessageW(target, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(w.c_str()));
-                if (output_languages[i].second == config.value("target", "English"))
+                if (output_languages[i].key == config.value("target", "English"))
                     selected = int(i);
             }
             SendMessageW(target, CB_SETCURSEL, selected, 0);
@@ -5754,7 +5762,7 @@ class App {
         if (!retry_reply) {
             auto preferred = config.value("target", "English");
             for (size_t i = 0; i < output_languages.size(); ++i)
-                if (output_languages[i].second == preferred)
+                if (output_languages[i].key == preferred)
                     SendMessageW(target, CB_SETCURSEL, i, 0);
         }
         set(output_heading, chosen_reply ? ui_text("Reply") + " " + localized_reply_label(chosen_reply->label)
@@ -5871,7 +5879,7 @@ class App {
             if (trim(value).empty())
                 return;
             int selected = int(SendMessageW(target, CB_GETCURSEL, 0, 0));
-            auto language = std::string(output_languages.at(size_t(std::max(selected, 0))).second);
+            auto language = std::string(output_languages.at(size_t(std::max(selected, 0))).key);
             if (!chosen_reply && config.value("target", "English") != language) {
                 auto next = config;
                 next["target"] = language;
@@ -6579,11 +6587,14 @@ LRESULT CALLBACK procedure(HWND h, UINT message, WPARAM w, LPARAM l) {
             case id_notices:
                 app->show_notices();
                 break;
-            case id_privacy:
+            case id_privacy: {
                 app->show_notices();
-                set(app->notices_text, bundled_json("usage-notice.json").at(ui_language() == "zh" ? "privacy_zh" : "privacy_en").get<std::string>());
+                const auto &notices = bundled_json("usage-notice.json");
+                set(app->notices_text, notices.value("privacy_" + ui_language(),
+                    notices.at("privacy_en").get<std::string>()));
                 app->style_notices();
                 break;
+            }
             case id_logs_clear:
                 if (MessageBoxW(app->settings, wide(ui_text("Delete all chat logs? This cannot be undone.")).c_str(),
                                 wide(ui_text("Delete saved chat logs")).c_str(), MB_YESNO | MB_ICONWARNING) == IDYES)

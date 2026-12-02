@@ -498,7 +498,7 @@ int main() {
         require(!reply.receive("obsolete translation"), "Cancelled translation replaced clipboard");
         require(reply.tick(now + std::chrono::milliseconds(2500)) && reply.phase == QuickReply::Hidden,
                 "Error feedback did not hide");
-        require(output_languages[0].first == "English" && output_languages[0].second == "English",
+        require(output_languages[0].label == "English" && output_languages[0].key == "English",
                 "Output language display name leaked into API language");
         Message reply_message;
         reply_message.event = "CHAT_MSG_WHISPER";
@@ -548,6 +548,10 @@ int main() {
                     normalized_ui_language("ja-JP") == "ja" && normalized_ui_language("ko-KR") == "ko" &&
                     normalized_ui_language("pt-PT") == "pt-BR" && normalized_ui_language("ru-RU") == "ru",
                 "UI language normalization failed");
+        require(normalized_ui_language("sk-SK") == "sk" && normalized_ui_language("pl_PL") == "pl" &&
+                    normalized_ui_language("uk-UA") == "uk" && normalized_ui_language("zh-HK") == "zh-Hant" &&
+                    normalized_ui_language("zh-Hant-TW") == "zh-Hant",
+                "System locale was not resolved to the new interface language");
         const auto catalog = bundled_json("ui-locales.json");
         for (auto entry = catalog.begin(); entry != catalog.end(); ++entry) {
             for (const auto &language : ui_languages) {
@@ -574,6 +578,30 @@ int main() {
                 "Local model routing failed");
         require(local_translation_pair_for_language("fr", false, "Bonjour", "German") == "fr-de",
                 "Requested pivot direction was lost before catalogue planning");
+        require(local_translation_pair(false, "缺一个治疗", "Czech", "cs") == "zh-Hans-cs" &&
+                    local_translation_pair(false, "Need a healer", "Czech", "cs") == "en-cs" &&
+                    local_translation_pair(false, "Need a healer", "Czech", "en-US") == "en-cs" &&
+                    local_translation_pair(false, "Bonjour", "Czech", "fr") == "fr-cs",
+                "Czech reply chose the reader's target instead of a usable source route");
+        require(local_translation_pair(false, "See |Hitem:1|h[中文物品]|h", "Czech", "cs") == "en-cs",
+                "A link label changed the Czech reply source language");
+        for (auto [code, target] : std::array<std::pair<std::string_view, std::string_view>, 4>{{
+                 {"sk", "Slovak"}, {"pl", "Polish"}, {"uk", "Ukrainian"}, {"zh-Hant", "Chinese (Traditional)"}}}) {
+            const auto key = std::string(code);
+            require(supported_target_language(code) &&
+                        local_translation_pair(true, "Need a healer", "", code) == "en-" + key &&
+                        local_translation_pair(false, "Need a healer", target, code) == "en-" + key &&
+                        local_translation_pair(false, "缺一个治疗", target, "en-US") == "zh-Hans-" + key,
+                    "The added language has incomplete incoming or outgoing routing: " + key);
+        }
+        require(local_translation_pair(false, "謝謝，還需要治療者。", "English", "zh-Hant") == "zh-Hant-en" &&
+                    local_translation_pair(false, "图书馆里有一本书。", "Chinese (Traditional)", "zh-Hant") ==
+                        "zh-Hans-zh-Hant" &&
+                    local_translation_pair(false, "Потрібен лікар", "English", "uk") == "uk-en" &&
+                    local_translation_pair(true, "缺一个治疗", "", "pl") == "zh-Hans-pl" &&
+                    !should_translate_for_target("Потрібен лікар", "uk") &&
+                    should_translate_for_target("Нужен лекарь", "uk"),
+                "Model routing confused Japanese, Chinese or Cyrillic source text");
         require(supported_target_language("ja") && supported_target_language("zh-Hant") &&
                     !supported_target_language("xx") && target_language_name("pt-PT") == "Portuguese (Portugal)",
                 "Chat target catalogue invalid");

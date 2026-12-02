@@ -2,6 +2,7 @@
 #include "bianlingo/bundle.hpp"
 #include "bianlingo/localization.hpp"
 #include "bianlingo/provider.hpp"
+#include "bianlingo/quick_reply.hpp"
 #include <cstdlib>
 #include <iostream>
 #include <stdexcept>
@@ -53,25 +54,25 @@ int main() {
         Glossary glossary(bundled_json("glossary_zhCN.json"));
         const auto input = protect_chat_links("LFM |cffa335ee|Hitem:123|h[épée 你好]|h|r, Alice? dont pull");
         const auto matches = glossary.matches("LFM tank");
-        const char *targets[] = {"en-US", "en-GB", "es", "pt-BR", "pt-PT", "fr", "de", "it", "ru", "uk", "pl", "nl", "sv", "da", "nb", "fi", "cs", "tr", "el", "hu", "ro", "zh-Hans", "zh-Hant", "ja", "ko", "ar"};
-        for (auto lang : {"zh", "en", "fr", "de", "es", "ja", "ko", "pt-BR", "ru"}) {
-            locale(lang);
+        for (const auto &interface_language : ui_languages) {
+            const auto lang = std::string(interface_language.code);
+            locale(lang.c_str());
             auto settings = default_settings();
             require(settings["outbound_template"] != settings["outbound_default_template"],
                     "Short and standard style collapsed in a UI locale");
             require(settings["incoming_prompt"].get<std::string>().find("{language}") != std::string::npos,
                     "Incoming built-in prompt hardcodes a target language");
-            for (auto target : targets) {
-                settings["target_language"] = target;
+            for (const auto &target : chat_targets) {
+                settings["target_language"] = target.code;
                 auto prompt = translation_prompt(settings, true, "short", "", input, matches, terms);
-                const auto selected = "Selected output language: " + target_language_name(target) + ".";
+                const auto selected = "Selected output language: " + std::string(target.label) + ".";
                 require(prompt.find(selected) != prompt.npos && prompt.find("{language}") == prompt.npos,
                         "UI locale leaked into the selected chat target");
                 require(prompt.find("[[BLG_LINK_1]]") != prompt.npos && prompt.find("Alice") == prompt.npos,
                         "Link guidance missing or whole user input leaked into the system prompt");
                 for (auto format : {"openai_chat", "openai_responses", "anthropic", "gemini", "ollama_local"})
                     verify_request(format, prompt, input.text);
-                if (std::string_view(target) != "zh-Hans")
+                if (target.code != "zh-Hans")
                     require(!local_incoming_translation(settings, "tank", glossary.matches("tank"), glossary),
                             "Simplified Chinese dictionary bypassed a different selected target");
             }
@@ -81,10 +82,14 @@ int main() {
             require(!local_incoming_translation(settings, "|Hitem:1|h[tank]|h", matches, glossary),
                     "Dictionary fast path accepted a protected game link");
             for (auto style : {"short", "default"}) {
-                auto prompt = translation_prompt(settings, false, style, "German", input, matches, terms);
-                require(prompt.find("Selected output language: German.") != prompt.npos &&
-                            prompt.find("{language}") == prompt.npos && prompt.find("[[BLG_LINK_1]]") != prompt.npos,
-                        "Outgoing style/target/link contract missing");
+                for (const auto &target : output_languages) {
+                    auto prompt = translation_prompt(settings, false, style, target.key, input, matches, terms);
+                    require(prompt.find("Selected output language: " + std::string(target.label) + ".") != prompt.npos &&
+                                prompt.find("{language}") == prompt.npos && prompt.find("[[BLG_LINK_1]]") != prompt.npos,
+                            "Outgoing style/target/link contract missing");
+                    for (auto format : {"openai_chat", "openai_responses", "anthropic", "gemini", "ollama_local"})
+                        verify_request(format, prompt, input.text);
+                }
                 require(input.restore(input.text).find("|Hitem:123|h[épée 你好]|h") != std::string::npos,
                         "Outgoing link restoration changed the original game link");
             }
@@ -135,7 +140,8 @@ int main() {
         const auto bounded = translation_prompt(settings, true, "short", "", {}, many, Json::object());
         require(occurrences(bounded, " = ") <= 12 && bounded.size() < 6500,
                 "Dictionary references cause unbounded prompt growth");
-        std::cout << "PASS prompts: 9 UI locales, 26 targets, 5 LLM formats, styles, upgrades, links and dictionary routing\n";
+        std::cout << "PASS prompts: " << ui_languages.size() << " UI locales, " << chat_targets.size()
+                  << " chat targets, 5 LLM formats, styles, links and dictionary routing\n";
         return 0;
     } catch (const std::exception &e) { std::cerr << e.what() << '\n'; return 1; }
 }

@@ -18,8 +18,11 @@ int main() {
             require(!chinese.empty(), "A notification has no Chinese translation");
             require(notification_text_for_language(entry.key(), "zh") == chinese,
                     "Chinese notification translation is missing");
+            const auto traditional = entry.value().at("zh-Hant").get<std::string>();
+            require(!traditional.empty() && notification_text_for_language(entry.key(), "zh-TW") == traditional,
+                    "Traditional Chinese notification translation is missing");
             for (const auto &language : ui_languages)
-                if (language.code != "zh")
+                if (language.code != "zh" && language.code != "zh-Hant")
                     require(notification_text_for_language(entry.key(), language.code) == entry.key(),
                             "A non-Chinese UI received a non-English notification");
         }
@@ -34,8 +37,12 @@ int main() {
                 "A structured error lost its status code or cannot switch back to English");
         const std::string replay = "Replay batch 7: new 2, already received 4, incomplete 1";
         const auto chinese_replay = notification_text_for_language(replay, "zh");
+        const auto traditional_replay = notification_text_for_language(replay, "zh-TW");
         require(chinese_replay != replay && notification_text_for_language(chinese_replay, "fr") == replay,
                 "Replay notification counts changed across languages");
+        require(traditional_replay != chinese_replay &&
+                    notification_text_for_language(traditional_replay, "pl") == replay,
+                "Traditional Chinese replay notification lost the original counts");
         const std::string path = "E:/models/日本語/模型.bin";
         const std::string prefix = "Runtime replacement and rollback failed; the previous runtime is retained at ";
         const auto localized_path = notification_text_for_language(prefix + path, "zh");
@@ -44,6 +51,9 @@ int main() {
         require(ui_text_for_language("Save", "ja") != "Save" &&
                     ui_text_for_language(mac, "ja") == mac,
                 "Interface localization was replaced by notification localization");
+        require(ui_text_for_language("Save", "pl") != "Save" &&
+                    notification_text_for_language("Save", "pl") == "Save",
+                "A notification fallback used translated interface text");
         require(notification_text_for_language("HTTP_ERROR_403", "zh") == "HTTP_ERROR_403",
                 "An unknown machine error code was altered");
         std::cout << "PASS English-default notifications, Chinese display, all non-Chinese locales, codes, counts and opaque paths\n";

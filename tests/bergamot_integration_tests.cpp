@@ -1,11 +1,38 @@
 #include "bianlingo/bergamot.hpp"
 #include "bianlingo/localization.hpp"
+#include <array>
 #include <iostream>
 #include <stdexcept>
 #include <string>
 
-int main() {
+int main(int argc, char **argv) {
     try {
+        if (argc == 2 && std::string_view(argv[1]) == "--czech") {
+            for (std::string_view draft : {"你好，朋友。", "Hello, friend."}) {
+                auto translated = bl::bergamot_translate(draft, false, "Czech", "cs");
+                if (translated.empty() || translated == draft || bl::contains_han(translated))
+                    throw std::runtime_error("Offline Czech reply did not produce a translation");
+                std::cout << translated << '\n';
+            }
+            return 0;
+        }
+        if (argc == 2 && std::string_view(argv[1]) == "--expanded-languages") {
+            for (const auto &[code, target] : std::array<std::pair<std::string_view, std::string_view>, 4>{{
+                     {"sk", "Slovak"}, {"zh-Hant", "Chinese (Traditional)"},
+                     {"pl", "Polish"}, {"uk", "Ukrainian"}}}) {
+                const auto incoming = bl::bergamot_translate("There is a book in the library.", true, "", code);
+                const auto outgoing = bl::bergamot_translate("图书馆里有一本书。", false, target, code);
+                const auto reply_in_english = bl::bergamot_translate(incoming, false, "English", code);
+                if (incoming.empty() || incoming == "There is a book in the library." ||
+                    outgoing.empty() || outgoing == "图书馆里有一本书。" ||
+                    bl::lower_ascii(reply_in_english).find("book") == std::string::npos ||
+                    (code == "zh-Hant" && (incoming.find("圖書館") == incoming.npos ||
+                                           outgoing.find("圖書館") == outgoing.npos)))
+                    throw std::runtime_error("Offline incoming or outgoing translation failed for " + std::string(code));
+                std::cout << code << " | " << incoming << " | " << outgoing << " | " << reply_in_english << '\n';
+            }
+            return 0;
+        }
         const auto language = bl::ui_language();
         std::string incoming_text = "Hello, friend.";
         std::string outbound_text = "你好，朋友。";

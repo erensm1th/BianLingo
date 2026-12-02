@@ -34,5 +34,21 @@
   "zh": [
     "累计 {total} Tokens  ·  {requests} 次请求",
     "输入 {input}（含缓存 {cached}）  ·  输出 {output}"
+  ],
+  "sk": [
+    "Spolu {total} tokenov · Požiadavky: {requests}",
+    "Vstup {input} (z vyrovnávacej pamäte {cached}) · Výstup {output}"
+  ],
+  "pl": [
+    "Łącznie {total} tokenów · Żądania: {requests}",
+    "Wejście {input} (z pamięci podręcznej {cached}) · Wyjście {output}"
+  ],
+  "uk": [
+    "Усього {total} токенів · Запити: {requests}",
+    "Вхід {input} (з кешу {cached}) · Вихід {output}"
+  ],
+  "zh-Hant": [
+    "累計 {total} 個權杖 · {requests} 次請求",
+    "輸入 {input}（含快取 {cached}）· 輸出 {output}"
   ]
 }

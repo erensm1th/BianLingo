@@ -64,6 +64,8 @@ int main(int argc, char **argv) {
               local_pack_for_target("ja") == "ja", "Current-target model selection is incorrect");
         check(store.route("ja", "zh-Hant") == std::vector<std::string>{"ja-en", "en-zh-Hant"} &&
               store.route("pt-BR", "en") == std::vector<std::string>{"pt-en"}, "Catalogue did not plan pivot or regional aliases");
+        check(store.route("zh-Hans-cs") == std::vector<std::string>{"zh-Hans-en", "en-cs"},
+              "Chinese-to-Czech reply did not reach both installed model directions");
         rejects([&] { store.route("en", "xx"); });
         ModelProgress last;
         store.prepare({"en-fr", "fr-en", "en-fr"}, {}, [&](const auto &p) { last = p; }, true, fetch);

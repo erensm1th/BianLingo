@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "checkedDate": "2026-11-21",
+  "checkedDate": "2026-12-02",
   "releaseStatus": "approved",
   "pending": [],
   "deferred": [
@@ -40,11 +40,11 @@
     },
     {
       "id": "windows-validation",
-      "detail": "BianLingo 0.2.12 passed the Windows x64 build, regression tests, real-model integration and package first-launch/restart checks in GitHub Actions run 44870160443. The release uses the executable and runtimes from that build. Both addon archives were checked against the release source."
+      "detail": "The Windows x64 release candidate built locally. All 41 CTest checks passed, with two successful isolated reruns of the English UI pixel check after an initial mismatch. The Formal Windows release candidate workflow validates the tagged build and its package before publication."
     },
     {
       "id": "source-review",
-      "detail": "The allowlisted source snapshot passed archive integrity, personal data exclusion and known secret-pattern checks. The source changes cover the one-time addon reminder, version metadata and related documentation and tests."
+      "detail": "The allowlisted source candidate passed archive integrity, personal data exclusion and known secret-pattern checks. The reviewed changes cover multilingual chat targets, quick replies, desktop localization, and release version metadata."
     }
   ],
   "known_limitations": [
@@ -58,8 +58,8 @@
   ],
   "approval_kind": "windows-release-engineering-review",
   "source_review": {
-    "eligible_source_sha256": "e5b3644c60eaa85306dcbaa793035bcb271735814ef5740c0c1c227d17684761",
-    "preapproval_archive_sha256": "7743f414b00e394a0e8c1018ab37d01243125240835e49680570194af17e42ac",
+    "eligible_source_sha256": "02e0ab9693af53f9c6dc821734ed0fab88189bde45fbe5df895f78a4ebe7b286",
+    "preapproval_archive_sha256": "89c5d2c8fdcd1a4ec1190f08f8bae795c868745ac056ce4c1fcab05038162043",
     "files_reviewed": 333,
     "scope": "Allowlisted source archive checked for contents, pinned provenance/notices, personal data exclusion and known secret patterns. Review metadata is excluded from its own fingerprint. Scope is limited to these checks, not exhaustive legal or security clearance."
   }

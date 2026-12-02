@@ -191,6 +191,7 @@ std::string lower_ascii(std::string);
 std::string clean_chat(std::string_view);
 std::string prose_text(std::string_view);
 bool should_translate(std::string_view);
+bool has_traditional_markers(std::u32string_view);
 bool nickname_uses_target_script(const Message &, std::string_view language);
 bool skip_nickname_translation(const Json &settings, const Message &);
 bool normalize_nickname_filter(Json &settings);
